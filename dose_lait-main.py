@@ -60,6 +60,18 @@ while True:
 
     elif b:
         display.scroll("x"+str(nb_doses))
+    
+    if pin_logo.is_touched():
+        if total<30:
+            display.show(Image.NO)
+            sleep(500)
+            display.clear()
+        else:
+            total-=30
+            nb_doses -=1
+            display.show(Image.YES)
+            sleep(500)
+            display.scroll(str(total)+"ml")
 
     sleep(50)
 
