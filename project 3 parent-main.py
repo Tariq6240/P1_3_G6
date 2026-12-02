@@ -1,88 +1,95 @@
+
 from microbit import *
 import radio
 
+# ---------- CONFIGURATION ----------
 radio.on()
-radio.config(group=6)
-   
+radio.config(group=15)
 
-
-
-
-
-radio.config(group=6)
-radio.on()
+TYPE_TOTAL = 1
+TYPE_DOSES = 2
+TYPE_RESET = 3
+TYPE_ETAT = 4
+TYPE_BRUIT = 5
 
 total = 0
 nb_doses = 0
 
-# ---------- TLV ----------
-def tlv(type_msg, contenu):
-    contenu = str(contenu)
-    return type_msg + "|" + str(len(contenu)) + "|" + contenu
+# ---------- ENCODAGE TLV ----------
+def envoyer_tlv(type_info, valeur):
+    valeur = str(valeur)
 
-def parse(msg):
-    # renvoie (type, contenu) ou None si le message est invalide
-    if msg is None:
-        return None
-    parties = msg.split("|", 2)
-    if len(parties) != 3:
-        return None
-    t, l, c = parties
-    if not l.isdigit() or int(l) != len(c):
-        return None
-    return (t, c)
+    message = ("0" + str(type_info))[-2:]
+    message += ("0" + str(len(valeur)))[-2:]
+    message += valeur
 
-# ---------- envoi avec accuse de reception ----------
-def envoyer_confirme(type_msg, contenu, essais=3):
-    for _ in range(essais):
-        radio.receive()  # vide les anciens messages
-        radio.send(tlv(type_msg, contenu))
-        debut = running_time()
-        while running_time() - debut < 1000:
-            rep = parse(radio.receive())
-            if rep is not None:
-                if rep[0] == "A" and rep[1] == type_msg:
-                    return True
-                if type_msg == "H" and rep[0] == "H" and rep[1] == "ok":
-                    return True
-            sleep(20)
-    return False
+    radio.send(message)
 
-def verifier_connexion():
-    display.show("~")
-    ok = envoyer_confirme("H", "ping", 5)
-    display.show(Image.YES if ok else Image.NO)
-    sleep(800)
-    display.clear()
-    return ok
 
-# ---------- reset ----------
+# ---------- RECEPTION TLV ----------
+def recevoir_tlv():
+    message = radio.receive()
+
+    if message and len(message) >= 4:
+        try:
+            type_info = int(message[0:2])
+            longueur = int(message[2:4])
+            valeur = message[4:]
+
+            if len(valeur) == longueur:
+                return (type_info, valeur)
+
+        except:
+            return None
+
+    return None
+
+
+# ---------- ENVOI DU BILAN ----------
+def envoyer_bilan():
+    envoyer_tlv(TYPE_TOTAL, total)
+    sleep(100)
+    envoyer_tlv(TYPE_DOSES, nb_doses)
+
+
+# ---------- RESET ----------
 def confirmer_reset():
     global total, nb_doses
+
     display.show("?")
     button_a.was_pressed()
     button_b.was_pressed()
+
     debut = running_time()
+
     while running_time() - debut < 5000:
+
         if button_a.was_pressed():
             total = 0
             nb_doses = 0
-            envoyer_confirme("R", 0)
+
+            envoyer_tlv(TYPE_RESET, 0)
+
             display.show(Image.YES)
             sleep(1000)
             display.clear()
             return
+
         if button_b.was_pressed():
             break
+
         sleep(50)
+
     display.show(Image.NO)
     sleep(800)
     display.clear()
 
-# ---------- programme ----------
-verifier_connexion()
+
+# ---------- PROGRAMME PRINCIPAL ----------
+display.scroll("PARENTS")
 
 while True:
+
     a = button_a.was_pressed()
     b = button_b.was_pressed()
 
@@ -91,22 +98,46 @@ while True:
         a = a or button_a.was_pressed()
         b = b or button_b.was_pressed()
 
+    # Reset avec les deux boutons
     if a and b:
         confirmer_reset()
 
+    # Ajouter une dose de 30 ml
     elif a:
+
         if total < 150:
             total += 30
             nb_doses += 1
-            ok = envoyer_confirme("L", total)
-            display.show(Image.YES if ok else Image.SAD)
+
+            envoyer_tlv(TYPE_TOTAL, total)
+            envoyer_tlv(TYPE_DOSES, nb_doses)
+
+            display.show(Image.YES)
             sleep(500)
             display.scroll(str(total) + "ml")
+
         else:
             display.show(Image.NO)
             sleep(500)
 
+    # Afficher le nombre de doses
     elif b:
         display.scroll("x" + str(nb_doses))
+
+    # Réception des informations du micro:bit bébé
+    message = recevoir_tlv()
+
+    if message is not None:
+
+        type_info, valeur = message
+
+        if type_info == TYPE_ETAT:
+            display.show(valeur[0])
+
+        elif type_info == TYPE_BRUIT:
+            display.show(valeur[0])
+
+        sleep(1000)
+        display.clear()
 
     sleep(50)
