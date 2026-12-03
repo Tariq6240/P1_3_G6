@@ -3,7 +3,6 @@ import radio
 import music
 import random
 
-# --- Configuration radio et securite ---
 P = "BabyLinkSecret"
 radio.config(group=15, power=7, length=64)
 radio.on()
@@ -15,7 +14,6 @@ TYPE_DOSES = 17
 TYPE_RESET = 18
 TYPE_ETAT = 32
 
-# --- Variables d'etat ---
 total = 0
 nb_doses = 0
 K = None

@@ -30,8 +30,8 @@ def detecter_etat():
     if len(fenetre) > 30:
         fenetre.pop(0)
 
-    actifs = sum(1 for m in fenetre if m > 200)
-    forts = sum(1 for m in fenetre if m > 800)
+    actifs = sum(1 for m in fenetre if m > 400)
+    forts = sum(1 for m in fenetre if m > 1200)
 
     if accelerometer.was_gesture("freefall"):
         alerte_chute = running_time() + 3000
