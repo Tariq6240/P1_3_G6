@@ -190,11 +190,18 @@ logo_veille = Image("90009:"
                     "09090:"
                     "00900")
 
+logo_bruit = Image("00900:"
+                   "00990:"
+                   "00909:"
+                   "99900:"
+                   "99900")
+
 
 
 logos = [
     logo_lait,
-    logo_veille
+    logo_veille,
+    logo_bruit
 ]
 
 
@@ -229,6 +236,14 @@ def gerer_boutons():
             elif position == 1:
                 mode = "VEILLE"
                 commencer_surveillance()
+                sleep(300)
+                mode = "MENU"
+                afficher_menu()
+                position_veille=0
+
+            elif position == 2:
+                mode = "BRUIT"
+                commencer_surveillance_bruit()
                 sleep(300)
                 mode = "MENU"
                 afficher_menu()
@@ -499,7 +514,7 @@ def commencer_surveillance():
 def arreter_surveillance():
     global surveillance_active, K
     
-    surveillance_active = True
+    surveillance_active = False
     msg="OFF"
     msg_send=tlv("0x03",msg)
     msg_crypt=vigenere(msg_send,K)
@@ -513,6 +528,8 @@ def recevoir_message():
     if msg is not None:
         etat=traiter_message(msg)
         if etat != "0" and etat != "1" and etat != "2":
+            display.show(Image.NO)
+            sleep(100)
             mode="MENU"
             afficher_menu()
             gerer_boutons()
@@ -525,6 +542,26 @@ def afficher_etat():
         t0=running_time()
         while running_time()-t0<200:
             display.show([Image.ASLEEP, Image.CONFUSED, Image.ANGRY][int(etat)])
+
+# ==================================================
+# 6. GESTION DU BRUIT
+# ==================================================
+
+def commencer_surveillance_bruit():
+    global surveillance_active, K
+    
+    surveillance_active = True
+    msg="ON"
+    msg_send=tlv("0x04",msg)
+    msg_crypt=vigenere(msg_send,K)
+    radio.send(msg_crypt)
+    display.scroll("wait...")
+
+    while surveillance_active==True:
+        recevoir_message()
+        if pin_logo.is_touched():
+            arreter_surveillance()
+            break
 
 # ==================================================
 # 7. GESTION DES MESSAGES RADIO
@@ -556,23 +593,17 @@ def traiter_message(message):
         afficher_menu()
         pass
 
+    # Type 0x02 : gestion du lait
     elif type_message == "0x02":
         return resultat
 
-    # Type 0x03 : commande de surveillance
+    # Type 0x03 : gestion de la surveillance
     elif type_message == "0x03":
+        return valeur
 
-        if valeur == "ON":
-            commencer_surveillance()
-
-        elif valeur == "OFF":
-            global surveillance_active
-            surveillance_active = False
-
-    # Type 0x04 : demande d'etat du bebe
+    # Type 0x04 : gestion du bruit
     elif type_message == "0x04":
-
-        envoyer_message("0x04", etat_bebe)
+        return valeur
 
     else:
         # Type inconnu
