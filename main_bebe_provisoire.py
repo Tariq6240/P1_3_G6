@@ -36,13 +36,18 @@ A = None
 R = None
 K = "provisoire"
 
-# Surveillance
+# Surveillance mouvement et bruit
 surveillance_active = False
 etat_bebe = "NORMAL"
+#------mouvement------#
 prev = accelerometer.get_values()
 fenetre=[]
 etat_envoye = -1
 dernier_envoi = 0
+#--------bruit--------#
+fenetre_bruit=[]
+etat_bruit_envoye = -1
+dernier_envoi_bruit = 0
 
 # Temps de la derniere mesure
 dernier_controle = running_time()
@@ -372,7 +377,7 @@ def lancer_surveillance():
     return 0              # endormi    
 
 def envoyer_etat(e):
-    message=tlv("0x02",str(e))
+    message=tlv("0x03",str(e))
     contenu = vigenere(message, K)
     radio.send(contenu)
 
@@ -403,6 +408,71 @@ def gerer_etat():
             sleep(200)
     else:
         pass
+
+# ==================================================
+# 6. GESTION DE LA SURVEILLANCE DU BRUIT
+# ==================================================
+
+def bruit():
+    niveau = microphone.sound_level()
+    return niveau
+
+
+def lancer_surveillance_bruit():
+    global fenetre_bruit
+    moyenne=0
+    fenetre_bruit.append(bruit())
+
+    if len(fenetre_bruit) > 10:
+        fenetre_bruit.pop(0)
+    print(fenetre_bruit)
+    moyenne = sum(fenetre_bruit) / len(fenetre_bruit)
+    if max(fenetre_bruit) > 250:
+        return 2          # Bruit tres important
+
+    if moyenne > 75:
+        return 2          # Bruit important et persistant
+
+    if moyenne > 25:
+        return 1          # Bruit modere
+
+    return 0              # Environnement calme
+
+
+def envoyer_etat_bruit(e):
+
+    message = tlv("0x04", str(e))
+    contenu = vigenere(message, K)
+    radio.send(contenu)
+
+
+def gerer_etat_bruit():
+
+    global etat_bruit_envoye, dernier_envoi_bruit, surveillance_active, mode
+
+    if surveillance_active:
+
+        while surveillance_active:
+
+            message_recu = radio.receive()
+
+            if message_recu is not None:
+                traiter_message(message_recu)
+
+            etat = lancer_surveillance_bruit()
+
+            mode = "MENU"
+            afficher_menu()
+            gerer_boutons()
+
+            if etat != etat_bruit_envoye or running_time() - dernier_envoi_bruit > 3000:
+
+                envoyer_etat_bruit(etat)
+
+                dernier_envoi_bruit = running_time()
+                etat_bruit_envoye = etat
+
+            sleep(200)
 
 
 # ==================================================
@@ -454,6 +524,21 @@ def traiter_message(message):
             display.scroll("veille off")
             gerer_etat()
 
+    elif type_message == "0x04":
+
+        if valeur == "ON":
+            global surveillance_active
+            surveillance_active = True
+            display.scroll("veille on")
+            gerer_etat_bruit()
+            mode="MENU"
+            afficher_menu()
+
+        elif valeur == "OFF":
+            global surveillance_active
+            surveillance_active = False
+            display.scroll("veille off")
+            gerer_etat_bruit()
 
     else:
         print("type inconnu")
